@@ -1,0 +1,9 @@
+{
+  "name": "qiyas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Qiyas - Arabic-first virtual try-on widget for small clothing sellers",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" }
+}
