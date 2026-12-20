@@ -240,11 +240,6 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    if (p === '/api/diag') {
-      const k = clothsyKey();
-      return sendJson(res, 200, { source: k.source, len: k.key.length, prefix: k.key.slice(0, 16), looksLikeKey: k.key.startsWith('clothsy_live_') });
-    }
-
     if (p === '/api/catalogue') {
       return sendJson(res, 200, readJson('catalogue.json', { shop: {}, items: [] }));
     }
