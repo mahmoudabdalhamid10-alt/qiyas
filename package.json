@@ -4,6 +4,13 @@
   "private": true,
   "type": "module",
   "description": "Qiyas - Arabic-first virtual try-on widget for small clothing sellers",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=20" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
+  }
 }

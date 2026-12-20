@@ -1,0 +1,69 @@
+{
+  "shop": {
+    "name": "بيت القياس",
+    "handle": "@bait-alqiyas",
+    "city": "الأقصر",
+    "note": "متجر تجريبي. الصور من مجموعة Clothsy التجريبية، والمقاسات للتوضيح."
+  },
+  "items": [
+    {
+      "id": "coat-1",
+      "name": "بالطو صوف بيج",
+      "title": "Beige wool coat",
+      "price": 1450,
+      "currency": "EGP",
+      "image": "coat-1.png",
+      "unit": "cm",
+      "sizes": [
+        { "size": "S", "chest": 88, "waist": 70, "hips": 94, "height": 160 },
+        { "size": "M", "chest": 94, "waist": 76, "hips": 100, "height": 165 },
+        { "size": "L", "chest": 100, "waist": 82, "hips": 106, "height": 168 },
+        { "size": "XL", "chest": 108, "waist": 90, "hips": 114, "height": 170 }
+      ]
+    },
+    {
+      "id": "coat-2",
+      "name": "بالطو زيتي طويل",
+      "title": "Olive long coat",
+      "price": 1690,
+      "currency": "EGP",
+      "image": "coat-2.png",
+      "unit": "cm",
+      "sizes": [
+        { "size": "S", "chest": 86, "waist": 68, "hips": 92, "height": 160 },
+        { "size": "M", "chest": 92, "waist": 74, "hips": 98, "height": 165 },
+        { "size": "L", "chest": 98, "waist": 80, "hips": 104, "height": 168 },
+        { "size": "XL", "chest": 106, "waist": 88, "hips": 112, "height": 170 }
+      ]
+    },
+    {
+      "id": "coat-3",
+      "name": "بالطو كاروهات",
+      "title": "Checked coat",
+      "price": 1520,
+      "currency": "EGP",
+      "image": "coat-3.png",
+      "unit": "cm",
+      "sizes": [
+        { "size": "S", "chest": 90, "waist": 72, "hips": 96, "height": 160 },
+        { "size": "M", "chest": 96, "waist": 78, "hips": 102, "height": 165 },
+        { "size": "L", "chest": 102, "waist": 84, "hips": 108, "height": 168 }
+      ]
+    },
+    {
+      "id": "coat-4",
+      "name": "بالطو رمادي فاتح",
+      "title": "Light grey coat",
+      "price": 1380,
+      "currency": "EGP",
+      "image": "coat-4.png",
+      "unit": "cm",
+      "sizes": [
+        { "size": "S", "chest": 87, "waist": 69, "hips": 93, "height": 160 },
+        { "size": "M", "chest": 93, "waist": 75, "hips": 99, "height": 165 },
+        { "size": "L", "chest": 99, "waist": 81, "hips": 105, "height": 168 },
+        { "size": "XL", "chest": 107, "waist": 89, "hips": 113, "height": 170 }
+      ]
+    }
+  ]
+}

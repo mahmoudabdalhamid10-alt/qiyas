@@ -1,33 +1,324 @@
-// Qiyas - minimal server so the same repo deploys on Render as well as Vercel.
-// Holds the Clothsy key server-side; the browser never sees it.
+// Qiyas — Arabic-first virtual try-on and fit widget for small clothing sellers.
+// One Node process serves the static front end and the API. The Clothsy key stays server-side.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import sharp from 'sharp';
 
 const PORT = process.env.PORT || 10000;
 const ROOT = process.cwd();
+const DATA = path.join(ROOT, 'data');
+const CLOTHSY_BASE = 'https://api.clothsyai.fabricvton.com/api/v1';
+const PUBLIC_BASE = process.env.QIYAS_PUBLIC_BASE || 'https://qiyas-exjc.onrender.com';
 
-const server = http.createServer((req, res) => {
-  if (req.url === '/api/health') {
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({
-      ok: true,
-      service: 'qiyas',
-      hasKey: Boolean(process.env.CLOTHSY_API_KEY),
-      env: process.env.QIYAS_ENV || 'unset',
-      time: new Date().toISOString()
-    }));
-    return;
-  }
-  const file = req.url === '/' ? '/index.html' : req.url.split('?')[0];
-  const full = path.join(ROOT, path.normalize(file).replace(/^(\.\.[/\\])+/, ''));
+fs.mkdirSync(DATA, { recursive: true });
+
+// ---------- tiny JSON store ----------
+function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(path.join(DATA, file), 'utf8')); }
+  catch { return fallback; }
+}
+function writeJson(file, value) {
+  fs.writeFileSync(path.join(DATA, file), JSON.stringify(value, null, 2));
+}
+function bump(stat, n = 1) {
+  const s = readJson('stats.json', {});
+  s[stat] = (s[stat] || 0) + n;
+  writeJson('stats.json', s);
+}
+
+// ---------- http helpers ----------
+function sendJson(res, code, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(body);
+}
+function readBody(req, limit = 6 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(new Error('TOO_LARGE')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+function serveFile(res, relPath) {
+  const full = path.join(ROOT, path.normalize(relPath).replace(/^(\.\.[/\\])+/, ''));
   fs.readFile(full, (err, data) => {
-    if (err) { res.writeHead(404); res.end('not found'); return; }
-    const ext = path.extname(full);
-    const type = ext === '.html' ? 'text/html; charset=utf-8' : ext === '.css' ? 'text/css' : ext === '.js' ? 'text/javascript' : 'application/octet-stream';
-    res.writeHead(200, { 'content-type': type });
+    if (err) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); res.end('not found'); return; }
+    const ext = path.extname(full).toLowerCase();
+    const types = {
+      '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+      '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+      '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+      '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
+    };
+    res.writeHead(200, { 'content-type': types[ext] || 'application/octet-stream' });
     res.end(data);
   });
+}
+
+// ---------- photo gate ----------
+// Real measurements on the actual pixels. What it cannot check, it does not claim to check.
+async function gatePhoto(buf) {
+  const reasons = [];
+  let meta;
+  try {
+    meta = await sharp(buf).metadata();
+  } catch {
+    return { ok: false, score: 0, reasons: ['الملف مش صورة مقروءة'], metrics: {} };
+  }
+  const format = meta.format;
+  if (!['jpeg', 'png', 'webp'].includes(format)) reasons.push('الصيغة لازم تكون JPG أو PNG');
+  if (buf.length > 4 * 1024 * 1024) reasons.push('الصورة أكبر من 4 ميجا، صغّرها وحاول تاني');
+
+  const w = meta.width || 0, h = meta.height || 0;
+  if (w < 400 || h < 600) reasons.push('الصورة صغيرة أوي، محتاجين صورة أوضح وأطول');
+  const ratio = h / (w || 1);
+  if (ratio < 1.2) reasons.push('الصورة مش طولية — وقف بعيد شوية عشان يبان الجسم كله');
+
+  // grayscale stats on a small copy: brightness and focus
+  const { data } = await sharp(buf).rotate().resize(128, 128, { fit: 'inside' }).grayscale().raw().toBuffer({ resolveWithObject: true });
+  const n = data.length;
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += data[i];
+  const mean = sum / n;
+  if (mean < 45) reasons.push('الصورة غامقة — صوّر في نور أحسن');
+  if (mean > 225) reasons.push('الصورة فاتحة أوي — في نور قوي على الوش');
+
+  // focus: mean absolute gradient over the small copy
+  let gsum = 0, gcount = 0;
+  for (let y = 1; y < 128; y++) {
+    for (let x = 1; x < 128; x++) {
+      const i = y * 128 + x;
+      if (i >= n) continue;
+      gsum += Math.abs(data[i] - data[i - 1]) + Math.abs(data[i] - data[i - 128]);
+      gcount += 2;
+    }
+  }
+  const sharpness = gcount ? gsum / gcount : 0;
+  if (sharpness < 6) reasons.push('الصورة مش واضحة (مهزوزة أو مش متظبطة)');
+
+  let score = 100;
+  score -= Math.min(40, reasons.length * 15);
+  if (ratio < 1.6) score -= 10;
+  if (mean < 70 || mean > 200) score -= 10;
+  score = Math.max(0, Math.min(100, score));
+
+  return {
+    ok: reasons.length === 0,
+    score,
+    reasons,
+    metrics: { format, width: w, height: h, aspect: Number(ratio.toFixed(2)), brightness: Math.round(mean), sharpness: Number(sharpness.toFixed(1)), bytes: buf.length }
+  };
+}
+
+// ---------- Clothsy client ----------
+function multipartImage(buf, filename, contentType) {
+  const boundary = '----qiyas' + crypto.randomBytes(8).toString('hex');
+  const head = Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\n` +
+    `Content-Type: ${contentType}\r\n\r\n`
+  );
+  const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+  return { body: Buffer.concat([head, buf, tail]), boundary };
+}
+
+async function clothsyUpload(buf) {
+  const key = process.env.CLOTHSY_API_KEY;
+  if (!key) throw new Error('NO_KEY');
+  // Clothsy accepts JPEG or PNG. Normalise whatever the shopper sent.
+  const png = await sharp(buf).rotate().resize({ width: 1400, withoutEnlargement: true }).png().toBuffer();
+  const { body, boundary } = multipartImage(png, 'shopper.png', 'image/png');
+  const r = await fetch(`${CLOTHSY_BASE}/images`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'content-type': `multipart/form-data; boundary=${boundary}` },
+    body
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('UPLOAD_' + r.status + ':' + (j.code || j.error || 'unknown'));
+  return j.id;
+}
+
+async function clothsyTryon({ personImageId, garmentImageUrl, title }) {
+  const key = process.env.CLOTHSY_API_KEY;
+  if (!key) throw new Error('NO_KEY');
+  const payload = { personImageId, garmentImageUrl, title: String(title || '').slice(0, 120), consent: true };
+  const headers = {
+    Authorization: `Bearer ${key}`,
+    'content-type': 'application/json',
+    'Idempotency-Key': crypto.randomUUID()
+  };
+  const r = await fetch(`${CLOTHSY_BASE}/tryons/sync`, { method: 'POST', headers, body: JSON.stringify(payload) });
+  let j = await r.json().catch(() => ({}));
+  if (r.status === 200 && j.status === 'success' && j.resultUrl) return j;
+  if (r.status === 202 && j.id) {
+    // not finished inside the sync window: poll
+    for (let i = 0; i < 25; i++) {
+      await new Promise((res) => setTimeout(res, 2500));
+      const p = await fetch(`${CLOTHSY_BASE}/tryons/${j.id}`, { headers: { Authorization: `Bearer ${key}` } });
+      const pj = await p.json().catch(() => ({}));
+      if (pj.status === 'success' && pj.resultUrl) return pj;
+      if (pj.status === 'failed') throw new Error('TRYON_FAILED');
+    }
+    throw new Error('TRYON_TIMEOUT');
+  }
+  throw new Error('TRYON_' + r.status + ':' + (j.code || j.error || 'unknown'));
+}
+
+// ---------- fit engine ----------
+// Deterministic and explainable: compare the shopper's measurements to the seller's own chart.
+function recommendSize(chart, m) {
+  if (!Array.isArray(chart) || !chart.length) return null;
+  const fields = ['chest', 'waist', 'hips'].filter((f) => typeof m[f] === 'number');
+  const scored = chart.map((row) => {
+    let diff = 0, used = 0;
+    for (const f of fields) {
+      if (typeof row[f] === 'number') { diff += Math.abs(row[f] - m[f]); used++; }
+    }
+    if (m.height && row.height && Math.abs(row.height - m.height) > 20) diff += 6;
+    const avg = used ? diff / used : 999;
+    return { size: row.size, avg };
+  }).sort((a, b) => a.avg - b.avg);
+
+  const best = scored[0];
+  const second = scored[1];
+  const margin = second ? second.avg - best.avg : 9;
+  const confidence = margin >= 4 ? 'high' : margin >= 2 ? 'medium' : 'low';
+  const sizeWord = confidence === 'high' ? 'الغالب' : confidence === 'medium' ? 'الأقرب' : 'محتاج تجربة';
+  return {
+    size: best.size,
+    confidence,
+    margin: Number(margin.toFixed(1)),
+    text: `مقاسك ${sizeWord}: ${best.size}. ${confidence === 'high' ? 'القياسات قريبة من المقاس ده.' : confidence === 'medium' ? 'القياسات قريبة، وفيه مقاس تاني قريب.' : 'القياسات بين مقاسين، والأفضل تجربي أو تسألي البايعة.'}`
+  };
+}
+
+// ---------- result pages ----------
+function saveResult(payload) {
+  const results = readJson('results.json', {});
+  const token = crypto.randomBytes(8).toString('hex');
+  results[token] = { ...payload, ts: Date.now() };
+  // keep the file small: newest 200 results
+  const keys = Object.keys(results).sort((a, b) => results[b].ts - results[a].ts);
+  for (const k of keys.slice(200)) delete results[k];
+  writeJson('results.json', results);
+  return token;
+}
+
+// ---------- routes ----------
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const p = url.pathname;
+
+  try {
+    if (p === '/api/health') {
+      return sendJson(res, 200, {
+        ok: true, service: 'qiyas',
+        hasKey: Boolean(process.env.CLOTHSY_API_KEY),
+        env: process.env.QIYAS_ENV || 'unset',
+        time: new Date().toISOString()
+      });
+    }
+
+    if (p === '/api/catalogue') {
+      return sendJson(res, 200, readJson('catalogue.json', { shop: {}, items: [] }));
+    }
+
+    if (p === '/api/gate' && req.method === 'POST') {
+      const body = await readBody(req);
+      let img;
+      try { img = Buffer.from(JSON.parse(body.toString()).imageBase64 || '', 'base64'); }
+      catch { return sendJson(res, 400, { error: 'BAD_BODY' }); }
+      if (!img.length) return sendJson(res, 400, { error: 'NO_IMAGE' });
+      const g = await gatePhoto(img);
+      if (!g.ok) bump('gate_rejected');
+      return sendJson(res, 200, g);
+    }
+
+    if (p === '/api/tryon' && req.method === 'POST') {
+      const body = await readBody(req);
+      let parsed;
+      try { parsed = JSON.parse(body.toString()); } catch { return sendJson(res, 400, { error: 'BAD_BODY' }); }
+      const { imageBase64, garmentId, title, consent, measurements } = parsed || {};
+      if (!consent) return sendJson(res, 400, { error: 'CONSENT_REQUIRED' });
+      const cat = readJson('catalogue.json', { items: [] });
+      const item = (cat.items || []).find((x) => x.id === garmentId);
+      if (!item) return sendJson(res, 404, { error: 'UNKNOWN_GARMENT' });
+      const img = Buffer.from(imageBase64 || '', 'base64');
+      if (!img.length) return sendJson(res, 400, { error: 'NO_IMAGE' });
+
+      const g = await gatePhoto(img);
+      if (!g.ok) { bump('gate_rejected'); return sendJson(res, 422, { error: 'GATE_REJECTED', gate: g }); }
+
+      const photoHash = crypto.createHash('sha256').update(img).digest('hex').slice(0, 16);
+      const cacheKey = photoHash + ':' + item.id;
+      const cache = readJson('cache.json', {});
+      if (cache[cacheKey] && cache[cacheKey].resultUrl) {
+        bump('cache_hit');
+        const fit = measurements ? recommendSize(item.sizes, measurements) : null;
+        const token = saveResult({ resultUrl: cache[cacheKey].resultUrl, fit, item: { id: item.id, name: item.name, price: item.price } });
+        return sendJson(res, 200, { cached: true, gate: g, token, resultUrl: cache[cacheKey].resultUrl, fit, item: { id: item.id, name: item.name, price: item.price } });
+      }
+
+      const personImageId = await clothsyUpload(img);
+      const out = await clothsyTryon({
+        personImageId,
+        garmentImageUrl: `${PUBLIC_BASE}/garments/${item.image}`,
+        title: item.title || item.name
+      });
+      cache[cacheKey] = { resultUrl: out.resultUrl, ts: Date.now(), garment: item.id };
+      writeJson('cache.json', cache);
+      bump('tryon_success');
+      const fit = measurements ? recommendSize(item.sizes, measurements) : null;
+      const token = saveResult({ resultUrl: out.resultUrl, fit, item: { id: item.id, name: item.name, price: item.price } });
+      return sendJson(res, 200, { cached: false, gate: g, token, resultUrl: out.resultUrl, fit, item: { id: item.id, name: item.name, price: item.price } });
+    }
+
+    if (p === '/api/fit' && req.method === 'POST') {
+      const body = await readBody(req);
+      let parsed;
+      try { parsed = JSON.parse(body.toString()); } catch { return sendJson(res, 400, { error: 'BAD_BODY' }); }
+      const cat = readJson('catalogue.json', { items: [] });
+      const item = (cat.items || []).find((x) => x.id === parsed.garmentId);
+      if (!item) return sendJson(res, 404, { error: 'UNKNOWN_GARMENT' });
+      const fit = recommendSize(item.sizes, parsed.measurements || {});
+      return sendJson(res, 200, { fit, chart: item.sizes, unit: item.unit || 'cm' });
+    }
+
+    if (p === '/api/stats') {
+      return sendJson(res, 200, readJson('stats.json', {}));
+    }
+
+    if (p.startsWith('/r/')) {
+      const token = p.slice(3);
+      const results = readJson('results.json', {});
+      const r = results[token];
+      if (!r) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' }); return res.end('<h1>الرابط مش موجود</h1>'); }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      return res.end(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>${r.item.name} — قياس</title>
+<style>body{font-family:system-ui;background:#0e0f13;color:#f4f4f5;margin:0;padding:24px;text-align:center}img{max-width:100%;border-radius:16px}</style>
+<h2>${r.item.name}</h2><img src="${r.resultUrl}" alt="نتيجة القياس">
+<p style="opacity:.7;font-size:14px">صورة مولّدة بالذكاء الاصطناعي — مش صورة حقيقية للقطعة عليك.</p>
+${r.fit ? `<p>${r.fit.text}</p>` : ''}
+<p><a style="color:#8ab4ff" href="/">جرّبي قطعة تانية</a></p></html>`);
+    }
+
+    if (p === '/' || p === '/index.html') return serveFile(res, 'public/index.html');
+    if (p === '/seller' || p === '/seller.html') return serveFile(res, 'public/seller.html');
+    if (p.startsWith('/garments/') || p.startsWith('/assets/')) return serveFile(res, 'public' + p);
+    return serveFile(res, 'public' + p);
+  } catch (err) {
+    const msg = String(err && err.message || err);
+    if (msg === 'TOO_LARGE') return sendJson(res, 413, { error: 'TOO_LARGE' });
+    return sendJson(res, 500, { error: 'SERVER_ERROR', detail: msg });
+  }
 });
 
 server.listen(PORT, () => console.log('qiyas listening on ' + PORT));

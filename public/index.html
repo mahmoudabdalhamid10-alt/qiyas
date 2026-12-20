@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قياس — جرّبي قبل ما تطلبي</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <strong>قياس</strong>
+    <span class="dot">·</span>
+    <span id="shopName">بيت القياس</span>
+  </div>
+  <a class="ghost" href="/seller">لوحة البايعة</a>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>جرّبي القطعة عليك قبل ما تطلبي</h1>
+    <p class="sub">صورة واحدة، وبعدها شوفي القطعة عليك ومقاسك المتوقع. من غير ما تبعتي رسايل وتسألي.</p>
+  </section>
+
+  <section class="panel" id="photoPanel">
+    <h2>١. صورتك</h2>
+    <div class="row">
+      <input type="file" id="file" accept="image/*">
+      <button id="checkBtn" class="btn">افحصي الصورة</button>
+    </div>
+    <p class="hint">صورة كاملة الجسم، شخص واحد، نور كويس. الصورة بتتحوّل لصورة واحدة بس ومش بتتخزن عندنا.</p>
+    <label class="consent"><input type="checkbox" id="consent"> أنا بالغ/ة وموافق/ة إن صورتي تتحوّل لعرض القطعة</label>
+    <div id="gateOut" class="gateOut"></div>
+
+    <h2>٢. مقاساتك (اختياري، لدقة المقاس)</h2>
+    <div class="measure">
+      <label>الطول <input type="number" id="height" placeholder="165" inputmode="numeric"> سم</label>
+      <label>الصدر <input type="number" id="chest" placeholder="92" inputmode="numeric"> سم</label>
+      <label>الوسط <input type="number" id="waist" placeholder="76" inputmode="numeric"> سم</label>
+      <label>الأرداف <input type="number" id="hips" placeholder="100" inputmode="numeric"> سم</label>
+    </div>
+  </section>
+
+  <section>
+    <h2>٣. اختاري القطعة</h2>
+    <div id="catalogue" class="grid"></div>
+  </section>
+
+  <section id="resultSection" class="panel hidden">
+    <h2>النتيجة</h2>
+    <div class="resultWrap">
+      <img id="resultImg" alt="القطعة عليك">
+      <div class="resultSide">
+        <p id="fitText" class="fit"></p>
+        <p class="aiLabel">صورة مولّدة بالذكاء الاصطناعي — مش صورة حقيقية للقطعة عليك.</p>
+        <button id="shareBtn" class="btn">انسخي لينك النتيجة</button>
+        <p id="shareOut" class="hint"></p>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">قياس — تجربة على متجر تجريبي. الصور والمقاسات للتوضيح، وصور القطع من مجموعة Clothsy التجريبية.</p>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قياس — لوحة البايعة</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><strong>قياس</strong><span class="dot">·</span><span>لوحة البايعة</span></div>
+  <a class="ghost" href="/">صفحة العميلة</a>
+</header>
+<main>
+  <section class="hero">
+    <h1>الأرقام اللي تهمّك</h1>
+    <p class="sub">القطعة اللي بتتجرب أكتر، وليه صور بتترفض. ده اللي يخليك تعدّلي الصور أو المقاسات.</p>
+  </section>
+
+  <section class="panel">
+    <h2>ملخص</h2>
+    <table>
+      <tr><th>تجارب ناجحة</th><td id="s-tryon">—</td></tr>
+      <tr><th>صور اترفضت في الفحص</th><td id="s-rejected">—</td></tr>
+      <tr><th>نتايج من الكاش (من غير تكلفة)</th><td id="s-cache">—</td></tr>
+    </table>
+    <p class="hint">الكاش معناه إن نفس الصورة ونفس القطعة اتطلبت تاني، فبنعرض النتيجة المحفوظة من غير ما نستهلك رصيد.</p>
+  </section>
+
+  <section class="panel">
+    <h2>القطع</h2>
+    <table id="items"></table>
+    <p class="hint">الصور من مجموعة Clothsy التجريبية، والمقاسات للتوضيح.</p>
+  </section>
+
+  <section class="panel">
+    <h2>طريقة التركيب على متجرك</h2>
+    <p class="hint">سطر واحد في صفحة المنتج:</p>
+    <pre style="background:#0f1117;border:1px solid #262a38;border-radius:12px;padding:12px;overflow:auto;direction:ltr;text-align:left"><code>&lt;script src="https://qiyas-exjc.onrender.com/embed.js" data-shop="bait-alqiyas"&gt;&lt;/script&gt;</code></pre>
+    <p class="hint">لسه مش مبني في النسخة دي: الـ embed بيتبني بعد الـ MVP، واللينك المباشر شغال دلوقتي.</p>
+  </section>
+</main>
+<script>
+async function load() {
+  const s = await (await fetch('/api/stats')).json();
+  document.getElementById('s-tryon').textContent = s.tryon_success || 0;
+  document.getElementById('s-rejected').textContent = s.gate_rejected || 0;
+  document.getElementById('s-cache').textContent = s.cache_hit || 0;
+  const cat = await (await fetch('/api/catalogue')).json();
+  const rows = (cat.items || []).map((i) => `<tr><td>${i.name}</td><td>${i.price} ${i.currency}</td><td>${i.sizes.length} مقاسات</td></tr>`).join('');
+  document.getElementById('items').innerHTML = `<tr><th>القطعة</th><th>السعر</th><th>المقاسات</th></tr>${rows}`;
+}
+load();
+</script>
+</body>
+</html>

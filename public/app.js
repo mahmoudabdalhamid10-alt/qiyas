@@ -1,0 +1,121 @@
+const state = { file: null, catalogue: null, selected: null, lastResult: null };
+
+const $ = (id) => document.getElementById(id);
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+function measurements() {
+  const m = {};
+  for (const k of ['height', 'chest', 'waist', 'hips']) {
+    const v = Number($(k).value);
+    if (v > 0) m[k] = v;
+  }
+  return m;
+}
+
+function renderGate(g) {
+  const out = $('gateOut');
+  if (!g) { out.innerHTML = ''; return; }
+  const cls = g.ok ? 'ok' : 'bad';
+  const list = (g.reasons || []).map((r) => `<li>${r}</li>`).join('');
+  out.innerHTML = `<div class="gate ${cls}">
+    <strong>${g.ok ? 'الصورة مناسبة' : 'الصورة مش مناسبة'}</strong>
+    <span class="score">${g.score}/100</span>
+    ${list ? `<ul>${list}</ul>` : ''}
+    <div class="metrics">${g.metrics.width}×${g.metrics.height} · إضاءة ${g.metrics.brightness} · حدة ${g.metrics.sharpness}</div>
+  </div>`;
+}
+
+async function loadCatalogue() {
+  const r = await fetch('/api/catalogue');
+  const data = await r.json();
+  state.catalogue = data;
+  if (data.shop && data.shop.name) $('shopName').textContent = data.shop.name;
+  const grid = $('catalogue');
+  grid.innerHTML = '';
+  for (const item of data.items || []) {
+    const card = document.createElement('button');
+    card.className = 'card';
+    card.innerHTML = `<img src="/garments/${item.image}" alt="${item.name}">
+      <div class="cardBody"><strong>${item.name}</strong>
+      <span>${item.price} ${item.currency}</span></div>`;
+    card.onclick = () => pick(item, card);
+    grid.appendChild(card);
+  }
+}
+
+async function pick(item, card) {
+  state.selected = item;
+  for (const el of document.querySelectorAll('.card')) el.classList.remove('selected');
+  card.classList.add('selected');
+  if (!state.file) { $('photoPanel').scrollIntoView({ behavior: 'smooth' }); return; }
+  await runTryon();
+}
+
+async function checkPhoto() {
+  if (!state.file) { alert('اختاري صورة الأول'); return null; }
+  const imageBase64 = await fileToBase64(state.file);
+  const r = await fetch('/api/gate', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ imageBase64 })
+  });
+  const g = await r.json();
+  renderGate(g);
+  return g;
+}
+
+async function runTryon() {
+  if (!state.file) { alert('اختاري صورة الأول'); return; }
+  if (!$('consent').checked) { alert('لازم توافقي على تحويل الصورة'); return; }
+  if (!state.selected) return;
+  const imageBase64 = await fileToBase64(state.file);
+  const btn = $('checkBtn');
+  btn.disabled = true;
+  const out = $('gateOut');
+  out.innerHTML = '<div class="gate">بنجهّز الصورة... أول مرة ممكن تاخد لحد دقيقة (الخدمة بتصحى).</div>';
+  try {
+    const r = await fetch('/api/tryon', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64, garmentId: state.selected.id, consent: true, measurements: measurements()
+      })
+    });
+    const data = await r.json();
+    if (data.gate) renderGate(data.gate);
+    if (!r.ok) {
+      if (data.error === 'GATE_REJECTED') return;
+      out.innerHTML = `<div class="gate bad"><strong>حصلت مشكلة</strong><div class="metrics">${data.error || r.status}${data.detail ? ' · ' + data.detail : ''}</div></div>`;
+      return;
+    }
+    state.lastResult = data;
+    $('resultSection').classList.remove('hidden');
+    $('resultImg').src = data.resultUrl;
+    $('fitText').textContent = data.fit ? data.fit.text : 'مفيش مقاسات، فمفيش توصية مقاس.';
+    $('resultSection').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) {
+    out.innerHTML = `<div class="gate bad"><strong>الشبكة قطعت</strong><div class="metrics">${e.message}</div></div>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$('file').addEventListener('change', (e) => {
+  state.file = e.target.files[0] || null;
+  $('gateOut').innerHTML = '';
+});
+$('checkBtn').addEventListener('click', checkPhoto);
+$('shareBtn').addEventListener('click', async () => {
+  if (!state.lastResult) return;
+  const text = `${location.origin}/r/${state.lastResult.token || ''}`;
+  try { await navigator.clipboard.writeText(text); $('shareOut').textContent = 'اتنسخ: ' + text; }
+  catch { $('shareOut').textContent = text; }
+});
+
+loadCatalogue();
