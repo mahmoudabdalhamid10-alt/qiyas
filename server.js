@@ -118,6 +118,19 @@ async function gatePhoto(buf) {
   };
 }
 
+
+// The key can arrive as an environment variable or as a Render secret file.
+// A secret file wins when it holds a real key, because Render's env editor does not
+// always keep a pasted value, and a file is the more reliable place for it.
+function clothsyKey() {
+  try {
+    const f = fs.readFileSync('/etc/secrets/clothsy_key', 'utf8').trim();
+    if (f.startsWith('clothsy_live_')) return { key: f, source: 'secret-file' };
+  } catch { /* no secret file */ }
+  const env = (process.env.CLOTHSY_API_KEY || '').trim();
+  return { key: env, source: env.startsWith('clothsy_live_') ? 'env' : 'env-placeholder' };
+}
+
 // ---------- Clothsy client ----------
 function multipartImage(buf, filename, contentType) {
   const boundary = '----qiyas' + crypto.randomBytes(8).toString('hex');
@@ -130,7 +143,7 @@ function multipartImage(buf, filename, contentType) {
 }
 
 async function clothsyUpload(buf) {
-  const key = process.env.CLOTHSY_API_KEY;
+  const { key } = clothsyKey();
   if (!key) throw new Error('NO_KEY');
   // Clothsy accepts JPEG or PNG. Normalise whatever the shopper sent.
   const png = await sharp(buf).rotate().resize({ width: 1400, withoutEnlargement: true }).png().toBuffer();
@@ -146,7 +159,7 @@ async function clothsyUpload(buf) {
 }
 
 async function clothsyTryon({ personImageId, garmentImageUrl, title }) {
-  const key = process.env.CLOTHSY_API_KEY;
+  const { key } = clothsyKey();
   if (!key) throw new Error('NO_KEY');
   const payload = { personImageId, garmentImageUrl, title: String(title || '').slice(0, 120), consent: true };
   const headers = {
@@ -220,15 +233,16 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/health') {
       return sendJson(res, 200, {
         ok: true, service: 'qiyas',
-        hasKey: Boolean(process.env.CLOTHSY_API_KEY),
+        hasKey: clothsyKey().source !== 'env-placeholder' && Boolean(clothsyKey().key),
+        keySource: clothsyKey().source,
         env: process.env.QIYAS_ENV || 'unset',
         time: new Date().toISOString()
       });
     }
 
     if (p === '/api/diag') {
-      const k = process.env.CLOTHSY_API_KEY || '';
-      return sendJson(res, 200, { len: k.length, prefix: k.slice(0, 16), suffix: k.slice(-4), looksLikeKey: k.startsWith('clothsy_live_') });
+      const k = clothsyKey();
+      return sendJson(res, 200, { source: k.source, len: k.key.length, prefix: k.key.slice(0, 16), looksLikeKey: k.key.startsWith('clothsy_live_') });
     }
 
     if (p === '/api/catalogue') {
