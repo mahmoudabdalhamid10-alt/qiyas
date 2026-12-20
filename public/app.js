@@ -110,6 +110,21 @@ $('file').addEventListener('change', (e) => {
   state.file = e.target.files[0] || null;
   $('gateOut').innerHTML = '';
 });
+$('fitOnlyBtn').addEventListener('click', async () => {
+  const out = $('fitOnlyOut');
+  const item = state.selected || (state.catalogue && state.catalogue.items && state.catalogue.items[0]);
+  if (!item) { out.textContent = 'اختاري قطعة الأول'; return; }
+  const m = measurements();
+  if (!Object.keys(m).length) { out.innerHTML = '<div class="gate">اكتبي مقاساتك فوق الأول (الطول والصدر والوسط والأرداف).</div>'; return; }
+  out.innerHTML = '<div class="gate">بنحسب...</div>';
+  const r = await fetch('/api/fit', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ garmentId: item.id, measurements: m })
+  });
+  const d = await r.json();
+  if (!r.ok || !d.fit) { out.innerHTML = `<div class="gate bad">${d.error || r.status}</div>`; return; }
+  out.innerHTML = `<div class="gate ok"><strong>${item.name}: مقاس ${d.fit.size}</strong><span class="score">ثقة ${d.fit.confidence === 'high' ? 'عالية' : d.fit.confidence === 'medium' ? 'متوسطة' : 'منخفضة'}</span><div class="metrics">${d.fit.text}</div></div>`;
+});
 $('checkBtn').addEventListener('click', checkPhoto);
 $('shareBtn').addEventListener('click', async () => {
   if (!state.lastResult) return;
