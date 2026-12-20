@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قياس — فحص الصورة</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><strong>قياس</strong><span class="dot">·</span><span>فحص الصورة</span></div>
+  <a class="ghost" href="/">صفحة العميلة</a>
+</header>
+<main>
+  <section class="hero">
+    <h1>بنفحص الصورة قبل ما نستهلك أي رصيد</h1>
+    <p class="sub">الفحص بيقرأ البكسلات فعلاً: الصيغة، الحجم، الأبعاد، الإضاءة، والحدة. لو الصورة مش هتطلع نتيجة كويسة، بنقول السبب بدل ما نضيّع محاولة.</p>
+  </section>
+
+  <section class="panel">
+    <h2>مثال مقبول</h2>
+    <div class="row">
+      <img src="/assets/sample-good.png" alt="مثال مقبول" style="width:120px;border-radius:10px">
+      <button class="btn" data-sample="good">افحصي المثال ده</button>
+    </div>
+    <div id="out-good" class="gateOut"></div>
+  </section>
+
+  <section class="panel">
+    <h2>مثال مرفوض</h2>
+    <div class="row">
+      <img src="/assets/sample-bad.png" alt="مثال مرفوض" style="width:120px;border-radius:10px">
+      <button class="btn" data-sample="bad">افحصي المثال ده</button>
+    </div>
+    <div id="out-bad" class="gateOut"></div>
+  </section>
+
+  <p class="foot">الفحص الحالي مابيكشفش عدد الأشخاص ولا الوشوش — وبنقول ده صريح بدل ما ندّعي حاجة مش شغالة.</p>
+</main>
+<script>
+async function run(kind) {
+  const src = kind === 'good' ? '/assets/sample-good.png' : '/assets/sample-bad.png';
+  const out = document.getElementById('out-' + kind);
+  out.innerHTML = '<div class="gate">بنفحص...</div>';
+  const blob = await (await fetch(src)).blob();
+  const b64 = await new Promise((res) => {
+    const fr = new FileReader();
+    fr.onload = () => res(String(fr.result).split(',')[1] || '');
+    fr.readAsDataURL(blob);
+  });
+  const r = await fetch('/api/gate', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ imageBase64: b64 })
+  });
+  const g = await r.json();
+  const list = (g.reasons || []).map((x) => `<li>${x}</li>`).join('');
+  out.innerHTML = `<div class="gate ${g.ok ? 'ok' : 'bad'}">
+    <strong>${g.ok ? 'الصورة مناسبة' : 'الصورة مش مناسبة'}</strong>
+    <span class="score">${g.score}/100</span>
+    ${list ? `<ul>${list}</ul>` : ''}
+    <div class="metrics">${g.metrics.format} · ${g.metrics.width}×${g.metrics.height} · إضاءة ${g.metrics.brightness} · حدة ${g.metrics.sharpness} · ${Math.round(g.metrics.bytes / 1024)} كيلو</div>
+  </div>`;
+}
+for (const b of document.querySelectorAll('button[data-sample]')) {
+  b.onclick = () => run(b.dataset.sample);
+}
+</script>
+</body>
+</html>

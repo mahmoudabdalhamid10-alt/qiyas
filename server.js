@@ -311,6 +311,7 @@ ${r.fit ? `<p>${r.fit.text}</p>` : ''}
     }
 
     if (p === '/' || p === '/index.html') return serveFile(res, 'public/index.html');
+    if (p === '/gate-demo' || p === '/gate-demo.html') return serveFile(res, 'public/gate-demo.html');
     if (p === '/seller' || p === '/seller.html') return serveFile(res, 'public/seller.html');
     if (p.startsWith('/garments/') || p.startsWith('/assets/')) return serveFile(res, 'public' + p);
     return serveFile(res, 'public' + p);
