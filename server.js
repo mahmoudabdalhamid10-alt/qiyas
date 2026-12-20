@@ -226,6 +226,11 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (p === '/api/diag') {
+      const k = process.env.CLOTHSY_API_KEY || '';
+      return sendJson(res, 200, { len: k.length, prefix: k.slice(0, 16), suffix: k.slice(-4), looksLikeKey: k.startsWith('clothsy_live_') });
+    }
+
     if (p === '/api/catalogue') {
       return sendJson(res, 200, readJson('catalogue.json', { shop: {}, items: [] }));
     }
