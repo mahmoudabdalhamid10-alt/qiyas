@@ -58,3 +58,10 @@ photo to PNG before upload (Clothsy accepts JPEG or PNG only).
 ## Licence
 
 MIT for our code. Clothsy's API and sample images remain theirs.
+
+## Demo video
+
+The video is assembled from screenshots captured from the live site (not a screen recording) with
+synthetic text-to-speech narration, because this build has no camera or microphone in the loop. The
+footage is genuine: every number on screen comes from the run being shown. The video description says
+the same thing.
