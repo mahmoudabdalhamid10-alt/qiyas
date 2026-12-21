@@ -106,9 +106,11 @@ async function runTryon() {
   }
 }
 
-$('file').addEventListener('change', (e) => {
-  state.file = e.target.files[0] || null;
-  $('gateOut').innerHTML = '';
+$('sampleBtn').addEventListener('click', async () => {
+  const r = await fetch('/assets/sample-good.png');
+  const blob = await r.blob();
+  state.file = new File([blob], 'sample-good.png', { type: 'image/png' });
+  $('gateOut').innerHTML = '<div class="gate">الصورة التجريبية جاهزة — دوسي "افحصي الصورة".</div>';
 });
 $('fitOnlyBtn').addEventListener('click', async () => {
   const out = $('fitOnlyOut');

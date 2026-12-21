@@ -24,12 +24,16 @@
 
   <section class="panel" id="photoPanel">
     <h2>١. صورتك</h2>
+    <div class="consentBox">
+      <p class="consentAr">الصورة بتتبعت لـ Clothsy (Fabricvton) عشان يعملوا صورة القطعة عليك. هم بيعالجوها وبيحذفوها بعد 24 ساعة حسب سياسة الخصوصية بتاعتهم، ومش بيستخدموها لتدريب موديلات. إحنا مش بنحتفظ بيها عندنا.</p>
+      <p class="consentEn" dir="ltr">Your photo is sent to Clothsy (Fabricvton) to generate the image. Their privacy policy keeps that copy for a 24-hour processing window and then deletes it, and your photos are not used to train AI models. We do not keep it.</p>
+    </div>
     <div class="row">
-      <input type="file" id="file" accept="image/*">
+      <button id="sampleBtn" class="btn">استخدمي الصورة التجريبية</button>
       <button id="checkBtn" class="btn">افحصي الصورة</button>
     </div>
-    <p class="hint">صورة كاملة الجسم، شخص واحد، نور كويس. الصورة بتتحوّل لصورة واحدة بس ومش بتتخزن عندنا.</p>
-    <label class="consent"><input type="checkbox" id="consent"> أنا بالغ/ة وموافق/ة إن صورتي تتحوّل لعرض القطعة</label>
+    <p class="hint">النسخة التجريبية بتشتغل على صورة العيّنة من Clothsy بس. رفع صورة من جهازك مقفول دلوقتي لحد ما ننشر صيغة الموافقة الجديدة.</p>
+    <label class="consent"><input type="checkbox" id="consent"> أنا بالغ/ة وموافق/ة إن الصورة تتبعت لـ Clothsy عشان تتحوّل لعرض القطعة</label>
     <div id="gateOut" class="gateOut"></div>
     <button id="fitOnlyBtn" class="btn ghostBtn">اعرفي مقاسك من غير صورة</button>
     <div id="fitOnlyOut" class="gateOut"></div>

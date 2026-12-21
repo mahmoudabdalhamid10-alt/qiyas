@@ -14,6 +14,17 @@ const PUBLIC_BASE = process.env.QIYAS_PUBLIC_BASE || 'https://qiyas-exjc.onrende
 
 fs.mkdirSync(DATA, { recursive: true });
 
+// ---------- sample-only mode ----------
+// Until a reviewed consent flow ships, the public demo only accepts the built-in
+// Clothsy sample photos. A stranger's own photo is refused before it is sent anywhere.
+const SAMPLE_ONLY = process.env.SAMPLE_ONLY !== 'false';
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const SAMPLE_HASHES = new Set();
+for (const f of ['sample-good.png', 'sample-bad.png']) {
+  try { SAMPLE_HASHES.add(sha256(fs.readFileSync(path.join(ROOT, 'public', 'assets', f)))); } catch {}
+}
+const isSample = (buf) => SAMPLE_HASHES.has(sha256(buf));
+
 // ---------- tiny JSON store ----------
 function readJson(file, fallback) {
   try { return JSON.parse(fs.readFileSync(path.join(DATA, file), 'utf8')); }
@@ -250,6 +261,9 @@ const server = http.createServer(async (req, res) => {
       try { img = Buffer.from(JSON.parse(body.toString()).imageBase64 || '', 'base64'); }
       catch { return sendJson(res, 400, { error: 'BAD_BODY' }); }
       if (!img.length) return sendJson(res, 400, { error: 'NO_IMAGE' });
+      if (SAMPLE_ONLY && !isSample(img)) {
+        return sendJson(res, 403, { error: 'SAMPLE_ONLY', message: 'النسخة التجريبية بتقبل صور العيّنة بس.' });
+      }
       const g = await gatePhoto(img);
       if (!g.ok) bump('gate_rejected');
       return sendJson(res, 200, g);
@@ -266,6 +280,9 @@ const server = http.createServer(async (req, res) => {
       if (!item) return sendJson(res, 404, { error: 'UNKNOWN_GARMENT' });
       const img = Buffer.from(imageBase64 || '', 'base64');
       if (!img.length) return sendJson(res, 400, { error: 'NO_IMAGE' });
+      if (SAMPLE_ONLY && !isSample(img)) {
+        return sendJson(res, 403, { error: 'SAMPLE_ONLY', message: 'النسخة التجريبية بتقبل صور العيّنة بس.' });
+      }
 
       const g = await gatePhoto(img);
       if (!g.ok) { bump('gate_rejected'); return sendJson(res, 422, { error: 'GATE_REJECTED', gate: g }); }

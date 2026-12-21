@@ -43,6 +43,11 @@ photo to PNG before upload (Clothsy accepts JPEG or PNG only).
   route existed before the build started (17 December). Everything above — the photo gate, the try-on
   route with caching, the fit engine, the Arabic shopper page, the result page, the seller dashboard —
   was written on 20 December for this event, and the commit history shows it.
+- **Sample-only for now.** The public demo accepts only the built-in sample photos (`SAMPLE_ONLY`,
+  on by default). A visitor's own photo is refused by the server before it reaches Clothsy. This
+  stays until a reviewed consent flow is live: the photo goes to Clothsy as a processor, their
+  policy keeps that copy for a 24-hour processing window, and the page says so above the button in
+  Arabic and English.
 - **Test images.** The demo garments and the sample shopper photo are Clothsy's own sample images,
   converted from webp to PNG because the API accepts JPEG or PNG only. They are used with credit and
   are not real customers. The app itself requires the shopper's consent checkbox before it sends
