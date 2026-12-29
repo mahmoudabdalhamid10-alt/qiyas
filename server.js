@@ -178,8 +178,23 @@ async function clothsyTryon({ personImageId, garmentImageUrl, title }) {
     'content-type': 'application/json',
     'Idempotency-Key': crypto.randomUUID()
   };
-  const r = await fetch(`${CLOTHSY_BASE}/tryons/sync`, { method: 'POST', headers, body: JSON.stringify(payload) });
-  let j = await r.json().catch(() => ({}));
+  // Clothsy answers 500/502/503 when its engine is busy; the docs say retry the same
+  // Idempotency-Key with backoff, and a start that never ran costs no credit.
+  const body = JSON.stringify(payload);
+  const waits = [0, 1000, 2000, 4000];
+  let r = null;
+  let j = {};
+  for (let i = 0; i < waits.length; i++) {
+    if (waits[i]) await new Promise((res) => setTimeout(res, waits[i]));
+    try {
+      r = await fetch(`${CLOTHSY_BASE}/tryons/sync`, { method: 'POST', headers, body });
+    } catch (e) {
+      if (i === waits.length - 1) throw e;
+      continue;
+    }
+    j = await r.json().catch(() => ({}));
+    if (![429, 500, 502, 503].includes(r.status)) break;
+  }
   if (r.status === 200 && j.status === 'success' && j.resultUrl) return j;
   if (r.status === 202 && j.id) {
     // not finished inside the sync window: poll
@@ -349,6 +364,10 @@ ${r.fit ? `<p>${r.fit.text}</p>` : ''}
   } catch (err) {
     const msg = String(err && err.message || err);
     if (msg === 'TOO_LARGE') return sendJson(res, 413, { error: 'TOO_LARGE' });
+    console.error('qiyas: ' + msg);
+    if (msg === 'NO_KEY' || msg.indexOf('TRYON_') === 0 || msg.indexOf('UPLOAD_') === 0) {
+      return sendJson(res, 503, { error: 'الخدمة مشغولة دلوقتي، جرّبي تاني بعد شوية' });
+    }
     return sendJson(res, 500, { error: 'SERVER_ERROR', detail: msg });
   }
 });
