@@ -153,6 +153,16 @@ function multipartImage(buf, filename, contentType) {
   return { body: Buffer.concat([head, buf, tail]), boundary };
 }
 
+function multipartField(buf, field, filename, contentType) {
+  const boundary = '----qiyas' + crypto.randomBytes(8).toString('hex');
+  const head = Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="${field}"; filename="${filename}"\r\n` +
+    `Content-Type: ${contentType}\r\n\r\n`
+  );
+  const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+  return { body: Buffer.concat([head, buf, tail]), boundary };
+}
+
 async function clothsyUpload(buf) {
   const { key } = clothsyKey();
   if (!key) throw new Error('NO_KEY');
@@ -208,6 +218,51 @@ async function clothsyTryon({ personImageId, garmentImageUrl, title }) {
     throw new Error('TRYON_TIMEOUT');
   }
   throw new Error('TRYON_' + r.status + ':' + (j.code || j.error || 'unknown'));
+}
+
+// ---------- Leffa, through the NILE WEAR worker ----------
+// The worker proxies the public Leffa space on Hugging Face and carries the token; we only send images.
+const LEFFA_BASE = process.env.NW_TRYON_BASE || 'https://nile-wear-tryon.mahmoudabdalhamid10.workers.dev';
+
+async function leffaUpload(buf, filename) {
+  const png = await sharp(buf).rotate().resize({ width: 1200, withoutEnlargement: true }).png().toBuffer();
+  const { body, boundary } = multipartField(png, 'files', filename, 'image/png');
+  const r = await fetch(`${LEFFA_BASE}/gradio_api/upload?upload_id=${crypto.randomBytes(6).toString('hex')}`, {
+    method: 'POST',
+    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    body
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !Array.isArray(j) || !j[0]) throw new Error('LEFFA_UPLOAD_' + r.status);
+  return j[0];
+}
+
+async function leffaTryon({ personBuf, garmentBuf, garmentType }) {
+  const personPath = await leffaUpload(personBuf, 'shopper.png');
+  const garmentPath = await leffaUpload(garmentBuf, 'garment.png');
+  const file = (p) => ({ path: p, url: null, size: null, orig_name: null, mime_type: 'image/png', is_stream: false, meta: { _type: 'gradio.FileData' } });
+  const r = await fetch(`${LEFFA_BASE}/gradio_api/call/leffa_predict_vt`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ data: [file(personPath), file(garmentPath), false, 30, 2.5, 42, 'viton_hd', garmentType, false] })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.event_id) throw new Error('LEFFA_START_' + r.status);
+  const s = await fetch(`${LEFFA_BASE}/gradio_api/call/leffa_predict_vt/${j.event_id}`);
+  const text = await s.text();
+  const parts = text.split('event: complete');
+  if (parts.length < 2) {
+    const rest = text.split('event: error')[1] || text;
+    if (/quota|gpu|limit|exceed/i.test(rest)) throw new Error('LEFFA_QUOTA');
+    throw new Error('LEFFA_FAILED');
+  }
+  const line = parts[1].split('\n').find((l) => l.startsWith('data: '));
+  if (!line) throw new Error('LEFFA_FAILED');
+  let arr;
+  try { arr = JSON.parse(line.slice(6)); } catch { throw new Error('LEFFA_FAILED'); }
+  const out = Array.isArray(arr) ? arr[0] : null;
+  if (!out || !out.url) throw new Error('LEFFA_FAILED');
+  return out.url;
 }
 
 // ---------- fit engine ----------
@@ -302,28 +357,30 @@ const server = http.createServer(async (req, res) => {
       const g = await gatePhoto(img);
       if (!g.ok) { bump('gate_rejected'); return sendJson(res, 422, { error: 'GATE_REJECTED', gate: g }); }
 
-      const photoHash = crypto.createHash('sha256').update(img).digest('hex').slice(0, 16);
-      const cacheKey = photoHash + ':' + item.id;
-      const cache = readJson('cache.json', {});
-      if (cache[cacheKey] && cache[cacheKey].resultUrl) {
-        bump('cache_hit');
-        const fit = measurements ? recommendSize(item.sizes, measurements) : null;
-        const token = saveResult({ resultUrl: cache[cacheKey].resultUrl, fit, item: { id: item.id, name: item.name, price: item.price } });
-        return sendJson(res, 200, { cached: true, gate: g, token, resultUrl: cache[cacheKey].resultUrl, fit, item: { id: item.id, name: item.name, price: item.price } });
-      }
+      const garmentBuf = Buffer.from(await (await fetch(`${PUBLIC_BASE}/garments/${item.image}`)).arrayBuffer());
 
-      const personImageId = await clothsyUpload(img);
-      const out = await clothsyTryon({
-        personImageId,
-        garmentImageUrl: `${PUBLIC_BASE}/garments/${item.image}`,
-        title: item.title || item.name
-      });
-      cache[cacheKey] = { resultUrl: out.resultUrl, ts: Date.now(), garment: item.id };
-      writeJson('cache.json', cache);
-      bump('tryon_success');
+      // Leffa first. One attempt only: every render spends the shop owner's daily GPU quota.
+      let resultUrl = null;
+      let via = 'leffa';
+      try {
+        resultUrl = await leffaTryon({ personBuf: img, garmentBuf, garmentType: item.type || 'upper_body' });
+      } catch (e) {
+        const first = String(e && e.message || e);
+        console.error('qiyas leffa: ' + first);
+        if (first === 'LEFFA_QUOTA') throw e;
+        via = 'clothsy';
+        const personImageId = await clothsyUpload(img);
+        const out = await clothsyTryon({
+          personImageId,
+          garmentImageUrl: `${PUBLIC_BASE}/garments/${item.image}`,
+          title: item.title || item.name
+        });
+        resultUrl = out.resultUrl;
+      }
+      bump(via === 'leffa' ? 'tryon_success' : 'tryon_success_clothsy');
       const fit = measurements ? recommendSize(item.sizes, measurements) : null;
-      const token = saveResult({ resultUrl: out.resultUrl, fit, item: { id: item.id, name: item.name, price: item.price } });
-      return sendJson(res, 200, { cached: false, gate: g, token, resultUrl: out.resultUrl, fit, item: { id: item.id, name: item.name, price: item.price } });
+      const token = saveResult({ resultUrl, fit, item: { id: item.id, name: item.name, price: item.price } });
+      return sendJson(res, 200, { cached: false, via, gate: g, token, resultUrl, fit, item: { id: item.id, name: item.name, price: item.price } });
     }
 
     if (p === '/api/fit' && req.method === 'POST') {
@@ -365,7 +422,10 @@ ${r.fit ? `<p>${r.fit.text}</p>` : ''}
     const msg = String(err && err.message || err);
     if (msg === 'TOO_LARGE') return sendJson(res, 413, { error: 'TOO_LARGE' });
     console.error('qiyas: ' + msg);
-    if (msg === 'NO_KEY' || msg.indexOf('TRYON_') === 0 || msg.indexOf('UPLOAD_') === 0) {
+    if (msg === 'LEFFA_QUOTA') {
+      return sendJson(res, 503, { error: 'خدمة القياس وصلت حدها النهارده. جرّبي تاني بكرة.' });
+    }
+    if (msg === 'NO_KEY' || msg.indexOf('TRYON_') === 0 || msg.indexOf('UPLOAD_') === 0 || msg.indexOf('LEFFA_') === 0) {
       return sendJson(res, 503, { error: 'الخدمة مشغولة دلوقتي، جرّبي تاني بعد شوية' });
     }
     return sendJson(res, 500, { error: 'SERVER_ERROR', detail: msg });
