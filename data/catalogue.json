@@ -8,8 +8,8 @@
   "items": [
     {
       "id": "coat-1",
-      "name": "بالطو صوف بيج",
-      "title": "Beige wool coat",
+      "name": "ترنش كوت كراميل",
+      "title": "Caramel trench coat",
       "price": 1450,
       "currency": "EGP",
       "image": "coat-1.png",
@@ -23,8 +23,8 @@
     },
     {
       "id": "coat-2",
-      "name": "بالطو زيتي طويل",
-      "title": "Olive long coat",
+      "name": "ترنش كوت رمادي فاتح",
+      "title": "Light grey trench coat",
       "price": 1690,
       "currency": "EGP",
       "image": "coat-2.png",
@@ -38,9 +38,9 @@
     },
     {
       "id": "coat-3",
-      "name": "بالطو كاروهات",
-      "title": "Checked coat",
-      "price": 1520,
+      "name": "جاكيت كروب كريمي",
+      "title": "Cream cropped jacket",
+      "price": 1290,
       "currency": "EGP",
       "image": "coat-3.png",
       "unit": "cm",
@@ -52,9 +52,9 @@
     },
     {
       "id": "coat-4",
-      "name": "بالطو رمادي فاتح",
-      "title": "Light grey coat",
-      "price": 1380,
+      "name": "بالطو بني طويل",
+      "title": "Long brown coat",
+      "price": 1490,
       "currency": "EGP",
       "image": "coat-4.png",
       "unit": "cm",
