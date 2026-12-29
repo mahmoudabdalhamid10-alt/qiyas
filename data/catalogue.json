@@ -39,21 +39,6 @@
       ]
     },
     {
-      "id": "coat-3",
-      "name": "جاكيت كروب كريمي",
-      "title": "Cream cropped jacket",
-      "price": 1290,
-      "currency": "EGP",
-      "image": "coat-3.png",
-      "type": "upper_body",
-      "unit": "cm",
-      "sizes": [
-        { "size": "S", "chest": 90, "waist": 72, "hips": 96, "height": 160 },
-        { "size": "M", "chest": 96, "waist": 78, "hips": 102, "height": 165 },
-        { "size": "L", "chest": 102, "waist": 84, "hips": 108, "height": 168 }
-      ]
-    },
-    {
       "id": "coat-4",
       "name": "بالطو بني طويل",
       "title": "Long brown coat",
