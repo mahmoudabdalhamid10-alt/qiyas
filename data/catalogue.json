@@ -13,6 +13,7 @@
       "price": 1450,
       "currency": "EGP",
       "image": "coat-1.png",
+      "type": "upper_body",
       "unit": "cm",
       "sizes": [
         { "size": "S", "chest": 88, "waist": 70, "hips": 94, "height": 160 },
@@ -28,6 +29,7 @@
       "price": 1690,
       "currency": "EGP",
       "image": "coat-2.png",
+      "type": "upper_body",
       "unit": "cm",
       "sizes": [
         { "size": "S", "chest": 86, "waist": 68, "hips": 92, "height": 160 },
@@ -43,6 +45,7 @@
       "price": 1290,
       "currency": "EGP",
       "image": "coat-3.png",
+      "type": "upper_body",
       "unit": "cm",
       "sizes": [
         { "size": "S", "chest": 90, "waist": 72, "hips": 96, "height": 160 },
@@ -57,6 +60,7 @@
       "price": 1490,
       "currency": "EGP",
       "image": "coat-4.png",
+      "type": "upper_body",
       "unit": "cm",
       "sizes": [
         { "size": "S", "chest": 87, "waist": 69, "hips": 93, "height": 160 },
